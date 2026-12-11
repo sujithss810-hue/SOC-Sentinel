@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-soc-bg: #050505;
+  --color-soc-sidebar: #090D14;
+  --color-soc-header: #080C12;
+  --color-soc-card: #101722;
+  --color-soc-secondary: #151D29;
+  --color-soc-border: #202A38;
+  --color-soc-blue: #2589FF;
+  --color-soc-green: #20D69A;
+  --color-soc-red: #FF405A;
+  --color-soc-orange: #FFA940;
+  --color-soc-text: #F4F7FB;
+  --color-soc-muted: #8995A7;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    background-color: #050505;
+    color: #F4F7FB;
+    font-family: var(--font-sans);
+    min-height: 100%;
+    color-scheme: dark;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    outline-color: #2589FF;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle dark custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #080C12;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #202A38;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #2F3E54;
+}
+
+/* Animated attack arc stroke */
+@keyframes soc-arc-flow {
+  0% {
+    stroke-dashoffset: 180;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.soc-arc-animated {
+  stroke-dasharray: 6 6;
+  animation: soc-arc-flow 2.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soc-arc-animated {
+    animation: none;
+  }
+}

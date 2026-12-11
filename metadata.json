@@ -1,0 +1,8 @@
+{
+  "name": "SOC Sentinel",
+  "description": "Real-Time Enterprise Security Operations Center (SOC) Platform for threat monitoring, SIEM hunting, alert triage, incident response, SOAR playbooks, and security analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

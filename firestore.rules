@@ -1,0 +1,704 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'sujithss810@gmail.com';
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedAdmin() || (isVerified() && hasUserProfile() && userProfile().role == 'super_admin');
+    }
+
+    function isOrgAdmin(orgId) {
+      return isSuperAdmin() || (
+        isVerified() &&
+        hasUserProfile() &&
+        userProfile().orgId == orgId &&
+        userProfile().role in ['super_admin', 'org_admin']
+      );
+    }
+
+    function isOrgMember(orgId) {
+      return isSuperAdmin() || (
+        isVerified() &&
+        hasUserProfile() &&
+        userProfile().orgId == orgId
+      );
+    }
+
+    function isOrgOperator(orgId) {
+      return isSuperAdmin() || (
+        isVerified() &&
+        hasUserProfile() &&
+        userProfile().orgId == orgId &&
+        userProfile().role in ['super_admin', 'org_admin', 'soc_manager', 'security_analyst']
+      );
+    }
+
+    function isOrgManagerOrAdmin(orgId) {
+      return isSuperAdmin() || (
+        isVerified() &&
+        hasUserProfile() &&
+        userProfile().orgId == orgId &&
+        userProfile().role in ['super_admin', 'org_admin', 'soc_manager']
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['name', 'slug', 'ownerId', 'plan', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'ownerId', 'plan', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidString(data.name, 2, 120)
+        && isValidString(data.slug, 2, 64)
+        && data.slug.matches('^[a-z0-9-]+$')
+        && isValidId(data.ownerId)
+        && data.plan in ['enterprise', 'soc_managed', 'trial']
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'orgId', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'orgId', 'role', 'department', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidString(data.email, 3, 160)
+        && isValidString(data.displayName, 1, 120)
+        && isValidId(data.orgId)
+        && data.role in ['super_admin', 'org_admin', 'soc_manager', 'security_analyst', 'read_only_auditor']
+        && (!('department' in data) || isValidString(data.department, 0, 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoleDefinition(data) {
+      return data.keys().hasAll(['orgId', 'name', 'permissions', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'name', 'permissions', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && isValidString(data.name, 2, 64)
+        && data.permissions is list
+        && data.permissions.size() <= 32
+        && (data.permissions.size() == 0 || data.permissions[0] is string)
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAsset(data) {
+      return data.keys().hasAll(['orgId', 'assetCode', 'hostname', 'assetType', 'ipAddress', 'os', 'owner', 'department', 'location', 'criticality', 'monitoringStatus', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'assetCode', 'hostname', 'assetType', 'ipAddress', 'macAddress', 'os', 'owner', 'department', 'location', 'criticality', 'monitoringStatus', 'lastSeen', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && isValidString(data.assetCode, 2, 64)
+        && isValidString(data.hostname, 2, 120)
+        && data.assetType in ['desktop', 'laptop', 'windows_server', 'linux_server', 'network_device', 'cloud_resource']
+        && isValidString(data.ipAddress, 7, 64)
+        && (!('macAddress' in data) || isValidString(data.macAddress, 0, 32))
+        && isValidString(data.os, 2, 120)
+        && isValidString(data.owner, 2, 120)
+        && isValidString(data.department, 2, 80)
+        && isValidString(data.location, 2, 120)
+        && data.criticality in ['critical', 'high', 'medium', 'low']
+        && data.monitoringStatus in ['active', 'degraded', 'offline', 'unmonitored']
+        && (!('lastSeen' in data) || data.lastSeen is timestamp)
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAgent(data) {
+      return data.keys().hasAll(['orgId', 'agentCode', 'hostname', 'platform', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'agentCode', 'hostname', 'platform', 'os', 'ipAddress', 'status', 'version', 'cpuPercent', 'memoryPercent', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && isValidString(data.agentCode, 2, 64)
+        && isValidString(data.hostname, 2, 120)
+        && data.platform in ['windows', 'linux', 'server']
+        && (!('os' in data) || isValidString(data.os, 0, 120))
+        && (!('ipAddress' in data) || isValidString(data.ipAddress, 0, 64))
+        && data.status in ['active', 'disconnected', 'pending', 'never_connected']
+        && (!('version' in data) || isValidString(data.version, 0, 32))
+        && (!('cpuPercent' in data) || (data.cpuPercent is number && data.cpuPercent >= 0 && data.cpuPercent <= 100))
+        && (!('memoryPercent' in data) || (data.memoryPercent is number && data.memoryPercent >= 0 && data.memoryPercent <= 100))
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSecurityEvent(data) {
+      return data.keys().hasAll(['orgId', 'eventCode', 'source', 'category', 'severity', 'message', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['orgId', 'eventCode', 'source', 'category', 'severity', 'sourceIp', 'destinationIp', 'hostname', 'message', 'mitreTechnique', 'createdBy', 'createdAt'])
+        && isValidId(data.orgId)
+        && isValidString(data.eventCode, 2, 64)
+        && isValidString(data.source, 2, 64)
+        && isValidString(data.category, 2, 64)
+        && data.severity in ['critical', 'high', 'medium', 'low', 'informational']
+        && (!('sourceIp' in data) || isValidString(data.sourceIp, 0, 64))
+        && (!('destinationIp' in data) || isValidString(data.destinationIp, 0, 64))
+        && (!('hostname' in data) || isValidString(data.hostname, 0, 120))
+        && isValidString(data.message, 1, 1000)
+        && (!('mitreTechnique' in data) || isValidString(data.mitreTechnique, 0, 64))
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll(['orgId', 'alertCode', 'title', 'description', 'severity', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'alertCode', 'title', 'description', 'severity', 'status', 'sourceIp', 'destinationIp', 'affectedAsset', 'detectionRule', 'mitreTechnique', 'assignedAnalyst', 'notes', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && isValidString(data.alertCode, 2, 64)
+        && isValidString(data.title, 3, 200)
+        && isValidString(data.description, 3, 2000)
+        && data.severity in ['critical', 'high', 'medium', 'low', 'informational']
+        && data.status in ['open', 'acknowledged', 'escalated', 'false_positive', 'closed']
+        && (!('sourceIp' in data) || isValidString(data.sourceIp, 0, 64))
+        && (!('destinationIp' in data) || isValidString(data.destinationIp, 0, 64))
+        && (!('affectedAsset' in data) || isValidString(data.affectedAsset, 0, 120))
+        && (!('detectionRule' in data) || isValidString(data.detectionRule, 0, 160))
+        && (!('mitreTechnique' in data) || isValidString(data.mitreTechnique, 0, 64))
+        && (!('assignedAnalyst' in data) || isValidString(data.assignedAnalyst, 0, 120))
+        && (!('notes' in data) || isValidString(data.notes, 0, 2000))
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIncident(data) {
+      return data.keys().hasAll(['orgId', 'incidentCode', 'title', 'severity', 'priority', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'incidentCode', 'title', 'description', 'severity', 'priority', 'status', 'assignedAnalyst', 'rootCause', 'resolutionNotes', 'closureReport', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && isValidString(data.incidentCode, 2, 64)
+        && isValidString(data.title, 3, 200)
+        && (!('description' in data) || isValidString(data.description, 0, 2500))
+        && data.severity in ['critical', 'high', 'medium', 'low']
+        && data.priority in ['p1', 'p2', 'p3', 'p4']
+        && data.status in ['new', 'investigating', 'contained', 'resolved', 'closed']
+        && (!('assignedAnalyst' in data) || isValidString(data.assignedAnalyst, 0, 120))
+        && (!('rootCause' in data) || isValidString(data.rootCause, 0, 2000))
+        && (!('resolutionNotes' in data) || isValidString(data.resolutionNotes, 0, 2000))
+        && (!('closureReport' in data) || isValidString(data.closureReport, 0, 4000))
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCase(data) {
+      return data.keys().hasAll(['orgId', 'caseCode', 'title', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'caseCode', 'title', 'summary', 'status', 'assignedAnalyst', 'findings', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && isValidString(data.caseCode, 2, 64)
+        && isValidString(data.title, 3, 200)
+        && (!('summary' in data) || isValidString(data.summary, 0, 2500))
+        && data.status in ['open', 'in_progress', 'pending_review', 'closed']
+        && (!('assignedAnalyst' in data) || isValidString(data.assignedAnalyst, 0, 120))
+        && (!('findings' in data) || isValidString(data.findings, 0, 3000))
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidThreatIndicator(data) {
+      return data.keys().hasAll(['orgId', 'indicatorType', 'value', 'classification', 'provider', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'indicatorType', 'value', 'classification', 'confidence', 'provider', 'mitreTechnique', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && data.indicatorType in ['ip', 'domain', 'sha256', 'url']
+        && isValidString(data.value, 3, 256)
+        && isValidString(data.classification, 2, 80)
+        && (!('confidence' in data) || (data.confidence is number && data.confidence >= 0 && data.confidence <= 100))
+        && isValidString(data.provider, 2, 80)
+        && (!('mitreTechnique' in data) || isValidString(data.mitreTechnique, 0, 64))
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVulnerability(data) {
+      return data.keys().hasAll(['orgId', 'cveId', 'software', 'cvssScore', 'severity', 'remediationStatus', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'cveId', 'software', 'cvssScore', 'severity', 'remediationStatus', 'patchRecommendation', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && isValidString(data.cveId, 4, 32)
+        && isValidString(data.software, 2, 160)
+        && data.cvssScore is number && data.cvssScore >= 0 && data.cvssScore <= 10
+        && data.severity in ['critical', 'high', 'medium', 'low']
+        && data.remediationStatus in ['open', 'in_progress', 'mitigated', 'patched', 'accepted_risk']
+        && (!('patchRecommendation' in data) || isValidString(data.patchRecommendation, 0, 1000))
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlaybook(data) {
+      return data.keys().hasAll(['orgId', 'name', 'triggerType', 'enabled', 'requiresApproval', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'name', 'triggerType', 'enabled', 'requiresApproval', 'description', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && isValidString(data.name, 3, 160)
+        && isValidString(data.triggerType, 2, 80)
+        && data.enabled is bool
+        && data.requiresApproval is bool
+        && (!('description' in data) || isValidString(data.description, 0, 1000))
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlaybookRun(data) {
+      return data.keys().hasAll(['orgId', 'playbookId', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'playbookId', 'status', 'approvedBy', 'logSummary', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && isValidId(data.playbookId)
+        && data.status in ['pending_approval', 'approved', 'completed', 'rejected', 'failed']
+        && (!('approvedBy' in data) || isValidString(data.approvedBy, 0, 128))
+        && (!('logSummary' in data) || isValidString(data.logSummary, 0, 1500))
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['orgId', 'actorUid', 'action', 'resourceType', 'createdAt'])
+        && data.keys().hasOnly(['orgId', 'actorUid', 'actorName', 'action', 'resourceType', 'resourceId', 'details', 'createdAt'])
+        && isValidId(data.orgId)
+        && isValidId(data.actorUid)
+        && (!('actorName' in data) || isValidString(data.actorName, 0, 120))
+        && isValidString(data.action, 2, 120)
+        && isValidString(data.resourceType, 2, 64)
+        && (!('resourceId' in data) || isValidString(data.resourceId, 0, 128))
+        && (!('details' in data) || isValidString(data.details, 0, 1000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['orgId', 'userId', 'title', 'message', 'read', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'userId', 'title', 'message', 'read', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && isValidId(data.userId)
+        && isValidString(data.title, 2, 160)
+        && isValidString(data.message, 1, 500)
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIntegration(data) {
+      return data.keys().hasAll(['orgId', 'provider', 'status', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orgId', 'provider', 'endpoint', 'status', 'lastSyncAt', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.orgId)
+        && data.provider in ['wazuh', 'suricata', 'opensearch', 'mitre', 'threat_intel', 'email']
+        && (!('endpoint' in data) || isValidString(data.endpoint, 0, 256))
+        && data.status in ['connected', 'not_configured', 'error']
+        && (!('lastSyncAt' in data) || data.lastSyncAt is timestamp)
+        && isValidId(data.createdBy)
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['orgId', 'title', 'category', 'summary', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['orgId', 'title', 'category', 'summary', 'createdBy', 'createdAt'])
+        && isValidId(data.orgId)
+        && isValidString(data.title, 3, 160)
+        && data.category in ['daily', 'weekly', 'monthly', 'incident', 'vulnerability', 'asset', 'threat_intel', 'analyst_activity']
+        && isValidString(data.summary, 1, 2000)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /organizations/{orgId} {
+      allow get: if isSignedIn() && isValidId(orgId) && isOrgMember(orgId);
+      allow list: if isSignedIn() && (isSuperAdmin() || resource.data.ownerId == request.auth.uid || isOrgMember(resource.data.slug));
+      allow create: if isVerified() && isValidId(orgId) && isValidOrganization(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isSuperAdmin();
+      allow update: if isVerified() && isValidId(orgId) && isValidOrganization(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (isOrgAdmin(orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedBy', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin() && isValidId(orgId);
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (request.auth.uid == userId && incoming().role == 'security_analyst')
+        );
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    match /roles/{roleId} {
+      allow get: if isSignedIn() && isValidId(roleId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(roleId) && isValidRoleDefinition(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgAdmin(incoming().orgId);
+      allow update: if isVerified() && isValidId(roleId) && isValidRoleDefinition(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isOrgAdmin(existing().orgId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'permissions', 'updatedBy', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(roleId) && isOrgAdmin(existing().orgId);
+    }
+
+    match /assets/{assetId} {
+      allow get: if isSignedIn() && isValidId(assetId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(assetId) && isValidAsset(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgOperator(incoming().orgId);
+      allow update: if isVerified() && isValidId(assetId) && isValidAsset(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          isOrgAdmin(existing().orgId) ||
+          (isOrgOperator(existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['hostname', 'assetType', 'ipAddress', 'macAddress', 'os', 'owner', 'department', 'location', 'criticality', 'monitoringStatus', 'lastSeen', 'updatedBy', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(assetId) && isOrgManagerOrAdmin(existing().orgId);
+    }
+
+    match /agents/{agentId} {
+      allow get: if isSignedIn() && isValidId(agentId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(agentId) && isValidAgent(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgOperator(incoming().orgId);
+      allow update: if isVerified() && isValidId(agentId) && isValidAgent(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          isOrgAdmin(existing().orgId) ||
+          (isOrgOperator(existing().orgId) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cpuPercent', 'memoryPercent', 'version', 'updatedBy', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(agentId) && isOrgAdmin(existing().orgId);
+    }
+
+    match /security_events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(eventId) && isValidSecurityEvent(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isOrgOperator(incoming().orgId);
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(eventId);
+    }
+
+    match /alerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(alertId) && isValidAlert(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgOperator(incoming().orgId);
+      allow update: if isVerified() && isValidId(alertId) && isValidAlert(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          isOrgAdmin(existing().orgId) ||
+          (
+            existing().status != 'closed' &&
+            isOrgOperator(existing().orgId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedAnalyst', 'notes', 'severity', 'updatedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(alertId) && isOrgAdmin(existing().orgId);
+    }
+
+    match /incidents/{incidentId} {
+      allow get: if isSignedIn() && isValidId(incidentId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(incidentId) && isValidIncident(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgOperator(incoming().orgId);
+      allow update: if isVerified() && isValidId(incidentId) && isValidIncident(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          isOrgAdmin(existing().orgId) ||
+          (
+            existing().status != 'closed' &&
+            isOrgOperator(existing().orgId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'severity', 'assignedAnalyst', 'rootCause', 'resolutionNotes', 'closureReport', 'updatedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(incidentId) && isOrgAdmin(existing().orgId);
+    }
+
+    match /cases/{caseId} {
+      allow get: if isSignedIn() && isValidId(caseId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(caseId) && isValidCase(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgOperator(incoming().orgId);
+      allow update: if isVerified() && isValidId(caseId) && isValidCase(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          isOrgAdmin(existing().orgId) ||
+          (
+            existing().status != 'closed' &&
+            isOrgOperator(existing().orgId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'summary', 'assignedAnalyst', 'findings', 'updatedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(caseId) && isOrgAdmin(existing().orgId);
+    }
+
+    match /threat_indicators/{indicatorId} {
+      allow get: if isSignedIn() && isValidId(indicatorId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(indicatorId) && isValidThreatIndicator(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgOperator(incoming().orgId);
+      allow update: if isVerified() && isValidId(indicatorId) && isValidThreatIndicator(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isOrgOperator(existing().orgId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['classification', 'confidence', 'mitreTechnique', 'updatedBy', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(indicatorId) && isOrgManagerOrAdmin(existing().orgId);
+    }
+
+    match /vulnerabilities/{vulnId} {
+      allow get: if isSignedIn() && isValidId(vulnId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(vulnId) && isValidVulnerability(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgOperator(incoming().orgId);
+      allow update: if isVerified() && isValidId(vulnId) && isValidVulnerability(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isOrgOperator(existing().orgId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['remediationStatus', 'patchRecommendation', 'updatedBy', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(vulnId) && isOrgAdmin(existing().orgId);
+    }
+
+    match /playbooks/{playbookId} {
+      allow get: if isSignedIn() && isValidId(playbookId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(playbookId) && isValidPlaybook(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgManagerOrAdmin(incoming().orgId);
+      allow update: if isVerified() && isValidId(playbookId) && isValidPlaybook(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isOrgManagerOrAdmin(existing().orgId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'triggerType', 'enabled', 'requiresApproval', 'description', 'updatedBy', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(playbookId) && isOrgAdmin(existing().orgId);
+    }
+
+    match /playbook_runs/{runId} {
+      allow get: if isSignedIn() && isValidId(runId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(runId) && isValidPlaybookRun(incoming())
+        && exists(/databases/$(database)/documents/playbooks/$(incoming().playbookId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgOperator(incoming().orgId);
+      allow update: if isVerified() && isValidId(runId) && isValidPlaybookRun(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().playbookId == existing().playbookId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          isOrgAdmin(existing().orgId) ||
+          (
+            existing().status == 'pending_approval' &&
+            isOrgManagerOrAdmin(existing().orgId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'logSummary', 'updatedBy', 'updatedAt'])
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(runId);
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(logId) && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isOrgMember(incoming().orgId);
+      allow update, delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (existing().userId == request.auth.uid || isOrgAdmin(existing().orgId));
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(notificationId) && isValidNotification(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgOperator(incoming().orgId);
+      allow update: if isVerified() && isValidId(notificationId) && isValidNotification(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isOrgAdmin(existing().orgId) ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(notificationId) && (existing().userId == request.auth.uid || isOrgAdmin(existing().orgId));
+    }
+
+    match /integrations/{integrationId} {
+      allow get: if isSignedIn() && isValidId(integrationId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(integrationId) && isValidIntegration(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isOrgAdmin(incoming().orgId);
+      allow update: if isVerified() && isValidId(integrationId) && isValidIntegration(incoming())
+        && incoming().orgId == existing().orgId
+        && incoming().provider == existing().provider
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isOrgAdmin(existing().orgId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['endpoint', 'status', 'lastSyncAt', 'updatedBy', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(integrationId) && isOrgAdmin(existing().orgId);
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && isOrgMember(existing().orgId);
+      allow list: if isSignedIn() && isOrgMember(resource.data.orgId);
+      allow create: if isVerified() && isValidId(reportId) && isValidReport(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isOrgOperator(incoming().orgId);
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(reportId) && isOrgAdmin(existing().orgId);
+    }
+  }
+}

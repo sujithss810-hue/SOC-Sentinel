@@ -1,0 +1,399 @@
+{
+  "entities": {
+    "Organization": {
+      "title": "Organization",
+      "description": "Multi-tenant enterprise organization workspace",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-z0-9-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "plan": { "type": "string", "enum": ["enterprise", "soc_managed", "trial"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "ownerId", "plan", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing PII and assigned tenant membership",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "org_admin", "soc_manager", "security_analyst", "read_only_auditor"]
+        },
+        "department": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "orgId", "role", "createdAt", "updatedAt"]
+    },
+    "RoleDefinition": {
+      "title": "RoleDefinition",
+      "description": "RBAC role permission descriptor",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "permissions": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "name", "permissions", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Monitored enterprise IT asset inventory record",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assetCode": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "hostname": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "assetType": {
+          "type": "string",
+          "enum": ["desktop", "laptop", "windows_server", "linux_server", "network_device", "cloud_resource"]
+        },
+        "ipAddress": { "type": "string", "minLength": 7, "maxLength": 64 },
+        "macAddress": { "type": "string", "maxLength": 32 },
+        "os": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "owner": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "criticality": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "monitoringStatus": { "type": "string", "enum": ["active", "degraded", "offline", "unmonitored"] },
+        "lastSeen": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "assetCode", "hostname", "assetType", "ipAddress", "os", "owner", "department", "location", "criticality", "monitoringStatus", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Agent": {
+      "title": "Agent",
+      "description": "Endpoint security agent connected via Wazuh or telemetry adapter",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "agentCode": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "hostname": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "platform": { "type": "string", "enum": ["windows", "linux", "server"] },
+        "os": { "type": "string", "maxLength": 120 },
+        "ipAddress": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "disconnected", "pending", "never_connected"] },
+        "version": { "type": "string", "maxLength": 32 },
+        "cpuPercent": { "type": "number" },
+        "memoryPercent": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "agentCode", "hostname", "platform", "status", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "SecurityEvent": {
+      "title": "SecurityEvent",
+      "description": "Normalized SIEM / IDS / Endpoint security log event",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventCode": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "source": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium", "low", "informational"] },
+        "sourceIp": { "type": "string", "maxLength": 64 },
+        "destinationIp": { "type": "string", "maxLength": 64 },
+        "hostname": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "mitreTechnique": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "eventCode", "source", "category", "severity", "message", "createdBy", "createdAt"]
+    },
+    "Alert": {
+      "title": "Alert",
+      "description": "Actionable SOC detection alert requiring analyst triage",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "alertCode": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "description": { "type": "string", "minLength": 3, "maxLength": 2000 },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium", "low", "informational"] },
+        "status": { "type": "string", "enum": ["open", "acknowledged", "escalated", "false_positive", "closed"] },
+        "sourceIp": { "type": "string", "maxLength": 64 },
+        "destinationIp": { "type": "string", "maxLength": 64 },
+        "affectedAsset": { "type": "string", "maxLength": 120 },
+        "detectionRule": { "type": "string", "maxLength": 160 },
+        "mitreTechnique": { "type": "string", "maxLength": 64 },
+        "assignedAnalyst": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "alertCode", "title", "description", "severity", "status", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Incident": {
+      "title": "Incident",
+      "description": "Escalated security incident tracked through containment and closure",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "incidentCode": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2500 },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "priority": { "type": "string", "enum": ["p1", "p2", "p3", "p4"] },
+        "status": { "type": "string", "enum": ["new", "investigating", "contained", "resolved", "closed"] },
+        "assignedAnalyst": { "type": "string", "maxLength": 120 },
+        "rootCause": { "type": "string", "maxLength": 2000 },
+        "resolutionNotes": { "type": "string", "maxLength": 2000 },
+        "closureReport": { "type": "string", "maxLength": 4000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "incidentCode", "title", "severity", "priority", "status", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "InvestigationCase": {
+      "title": "InvestigationCase",
+      "description": "Multi-alert forensic investigation case",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "caseCode": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 2500 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "pending_review", "closed"] },
+        "assignedAnalyst": { "type": "string", "maxLength": 120 },
+        "findings": { "type": "string", "maxLength": 3000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "caseCode", "title", "status", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ThreatIndicator": {
+      "title": "ThreatIndicator",
+      "description": "Indicator of Compromise (IoC) tracked in Threat Intelligence",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "indicatorType": { "type": "string", "enum": ["ip", "domain", "sha256", "url"] },
+        "value": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "classification": { "type": "string", "maxLength": 80 },
+        "confidence": { "type": "number" },
+        "provider": { "type": "string", "maxLength": 80 },
+        "mitreTechnique": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "indicatorType", "value", "classification", "provider", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Vulnerability": {
+      "title": "Vulnerability",
+      "description": "CVE vulnerability record and remediation tracker",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cveId": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "software": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "cvssScore": { "type": "number" },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "remediationStatus": { "type": "string", "enum": ["open", "in_progress", "mitigated", "patched", "accepted_risk"] },
+        "patchRecommendation": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "cveId", "software", "cvssScore", "severity", "remediationStatus", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Playbook": {
+      "title": "Playbook",
+      "description": "SOAR automation playbook definition with approval safeguards",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "triggerType": { "type": "string", "maxLength": 80 },
+        "enabled": { "type": "boolean" },
+        "requiresApproval": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "name", "triggerType", "enabled", "requiresApproval", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "PlaybookRun": {
+      "title": "PlaybookRun",
+      "description": "Execution and analyst approval log for a SOAR playbook",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "playbookId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending_approval", "approved", "completed", "rejected", "failed"] },
+        "approvedBy": { "type": "string", "maxLength": 128 },
+        "logSummary": { "type": "string", "maxLength": 1500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "playbookId", "status", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security audit trail entry",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "resourceType": { "type": "string", "maxLength": 64 },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "actorUid", "action", "resourceType", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Analyst alert or workflow notification",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "userId", "title", "message", "read", "createdAt", "updatedAt"]
+    },
+    "IntegrationConfig": {
+      "title": "IntegrationConfig",
+      "description": "Non-secret integration metadata (secrets reside exclusively in server env)",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "provider": { "type": "string", "enum": ["wazuh", "suricata", "opensearch", "mitre", "threat_intel", "email"] },
+        "endpoint": { "type": "string", "maxLength": 256 },
+        "status": { "type": "string", "enum": ["connected", "not_configured", "error"] },
+        "lastSyncAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "provider", "status", "createdBy", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Generated SOC compliance or incident analytics report",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "category": {
+          "type": "string",
+          "enum": ["daily", "weekly", "monthly", "incident", "vulnerability", "asset", "threat_intel", "analyst_activity"]
+        },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "title", "category", "summary", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Organization tenant root document"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User private profile and role membership (strict owner or admin access)"
+    },
+    "/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/RoleDefinition" },
+      "description": "Organization RBAC roles"
+    },
+    "/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/Asset" },
+      "description": "Organization IT asset inventory"
+    },
+    "/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/Agent" },
+      "description": "Monitored endpoint agents"
+    },
+    "/security_events/{eventId}": {
+      "schema": { "$ref": "#/entities/SecurityEvent" },
+      "description": "Normalized SIEM and IDS security events"
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/Alert" },
+      "description": "Actionable SOC alerts"
+    },
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/Incident" },
+      "description": "Security incidents"
+    },
+    "/cases/{caseId}": {
+      "schema": { "$ref": "#/entities/InvestigationCase" },
+      "description": "Forensic investigation cases"
+    },
+    "/threat_indicators/{indicatorId}": {
+      "schema": { "$ref": "#/entities/ThreatIndicator" },
+      "description": "Indicators of Compromise"
+    },
+    "/vulnerabilities/{vulnId}": {
+      "schema": { "$ref": "#/entities/Vulnerability" },
+      "description": "Tracked CVE vulnerabilities"
+    },
+    "/playbooks/{playbookId}": {
+      "schema": { "$ref": "#/entities/Playbook" },
+      "description": "SOAR automation playbooks"
+    },
+    "/playbook_runs/{runId}": {
+      "schema": { "$ref": "#/entities/PlaybookRun" },
+      "description": "Playbook execution and approval records"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only security audit logs"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-scoped SOC notifications"
+    },
+    "/integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/IntegrationConfig" },
+      "description": "Non-secret integration status records"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Generated security report history"
+    }
+  }
+}
